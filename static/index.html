@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NBA Live Total Projection</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+         background: #0e0f12; color: #eee; margin: 0; padding: 2rem;
+         display: flex; flex-direction: column; align-items: center; gap: 1.5rem; }
+  .card { background: #181a20; border: 1px solid #2a2d36; border-radius: 14px;
+          padding: 1.5rem 2rem; min-width: 360px; text-align: center; }
+  .matchup { font-size: 1.1rem; color: #9aa; letter-spacing: 0.05em; }
+  .score { font-size: 3rem; font-weight: 600; margin: 0.5rem 0; }
+  .clock { color: #f5a; font-weight: 500; }
+  .proj  { font-size: 4rem; font-weight: 700; color: #6ef; margin: 0.5rem 0; }
+  .band  { font-size: 1.2rem; color: #bbb; }
+  .meta  { font-size: 0.85rem; color: #777; margin-top: 1rem; }
+  .err   { color: #f88; }
+  input  { background: #111; color: #eee; border: 1px solid #333; padding: 0.5rem 0.8rem;
+           border-radius: 8px; font-size: 1rem; width: 120px; text-align: center; }
+  button { background: #2a6; color: #fff; border: 0; padding: 0.5rem 1rem;
+           border-radius: 8px; font-size: 1rem; cursor: pointer; }
+</style>
+</head>
+<body>
+  <form id="picker" onsubmit="return setTeam(event)">
+    <input id="team" placeholder="OKC" autocomplete="off">
+    <button type="submit">Track</button>
+  </form>
+
+  <div class="card" id="card">
+    <div class="matchup" id="matchup">—</div>
+    <div class="score" id="score">—</div>
+    <div class="clock" id="clock">—</div>
+    <div class="proj" id="proj">—</div>
+    <div class="band" id="band">—</div>
+    <div class="meta" id="meta">waiting…</div>
+  </div>
+
+<script>
+const params = new URLSearchParams(location.search);
+let team = (params.get("team") || "").toUpperCase();
+document.getElementById("team").value = team;
+
+function setTeam(e) {
+  e.preventDefault();
+  team = document.getElementById("team").value.trim().toUpperCase();
+  const u = new URL(location.href);
+  u.searchParams.set("team", team);
+  history.replaceState(null, "", u);
+  refresh();
+  return false;
+}
+
+async function refresh() {
+  if (!team) { document.getElementById("meta").textContent = "enter a team tricode (e.g. OKC)"; return; }
+  try {
+    const r = await fetch(`/api/projection?team=${encodeURIComponent(team)}`);
+    const d = await r.json();
+    render(d);
+  } catch (e) {
+    document.getElementById("meta").innerHTML = `<span class="err">fetch error: ${e}</span>`;
+  }
+}
+
+function render(d) {
+  const m = document.getElementById("matchup");
+  const s = document.getElementById("score");
+  const c = document.getElementById("clock");
+  const p = document.getElementById("proj");
+  const b = document.getElementById("band");
+  const meta = document.getElementById("meta");
+
+  if (d.status === "not_found") {
+    m.textContent = "—"; s.textContent = "—"; c.textContent = "—";
+    p.textContent = "—"; b.textContent = "—";
+    meta.innerHTML = `<span class="err">${d.message}</span>`;
+    return;
+  }
+
+  m.textContent = `${d.away.tricode} @ ${d.home.tricode}`;
+  s.textContent = `${d.away.score} – ${d.home.score}  (total ${d.combinedScore})`;
+  c.textContent = d.statusText;
+
+  if (d.status === "live") {
+    p.textContent = d.projection.toFixed(1);
+    b.textContent = `± ${d.band.toFixed(1)}   →   ${d.low.toFixed(1)} – ${d.high.toFixed(1)}`;
+    meta.textContent = `t=${d.elapsed}m  r=${d.remaining}m  · updated ${new Date().toLocaleTimeString()}`;
+  } else {
+    p.textContent = d.status === "final" ? d.combinedScore : "—";
+    b.textContent = "";
+    meta.textContent = d.message || d.statusText;
+  }
+}
+
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>
