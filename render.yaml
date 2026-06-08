@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: nba-total-tracker
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python proj-total.py
